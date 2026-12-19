@@ -11,11 +11,14 @@ No runtime dependencies, no external libraries, no network APIs required.
 ## Install (Standalone CLI)
 
 ```bash
-# Link globally from this folder so any project can run `slyce`
-npm link
+# Install globally from npm
+npm install -g slyce-cli
 
-# Or install globally from a local path / tarball
-npm install -g .
+# Or run without installing
+npx slyce-cli
+
+# Or install directly from GitHub
+npm install -g github:Freedteck/slyce
 ```
 
 ## Usage
