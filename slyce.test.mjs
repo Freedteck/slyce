@@ -286,4 +286,31 @@ try {
   fs.rmSync(linkDir, { recursive: true, force: true });
 }
 
-console.log("ALL 13 TEST SUITES PASSED!");
+// 14. Numbered menu accepts filename when moving files and warns on invalid choice
+withRepo("menu-ux", {
+  "src/auth/a.js": "old\n",
+  "src/auth/b.js": "old\n",
+  "src/pay/p.js": "old\n",
+}, ({ dir, git }) => {
+  writeFiles(dir, { "src/auth/a.js": "new\n", "src/auth/b.js": "new\n", "src/pay/p.js": "new\n" });
+  const res = runInteractive(dir, [
+    "",         // accept suggested count (2)
+    "9",        // invalid menu choice -> prints warning instead of silently resetting
+    "2",        // move a file
+    "1",        // from group 1
+    "a.js",     // pick by filename instead of number!
+    "2",        // to group 2
+    "1",        // commit these groups
+    "", "",     // accept both messages
+    "y",        // confirm
+  ]);
+  assert.equal(res.status, 0, res.stderr || res.stdout);
+  assert.match(res.stdout, /Choose 1-6/);
+  assert.match(res.stdout, /\(1 file\)/);
+  assert.doesNotMatch(res.stdout, /\(1 files\)/);
+  const log = git(["log", "--format=%s", "-n", "2"]).trim().split("\n");
+  assert.equal(log[0], "chore(pay): update 2 files");
+  assert.equal(log[1], "chore(auth): update b.js");
+});
+
+console.log("ALL 14 TEST SUITES PASSED!");
