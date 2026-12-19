@@ -70,4 +70,4 @@ Runs 13 end-to-end test suites against temporary Git repositories (feature-based
 python3 sprint_count.py
 ```
 
-Current count for `slyce.mjs`: **300 / 300 counted lines** (`0` lines over 120 characters).
+Current count for `slyce.mjs`: **295 / 300 counted lines** (`0` lines over 120 characters).
