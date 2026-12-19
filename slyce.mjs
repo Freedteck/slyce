@@ -7,6 +7,7 @@ import process from "node:process";
 import readline from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 
+// Stop words prevent generic layer/extension folders (src, api, test, js) from becoming bogus feature anchors.
 const STOP = new Set(("src lib app pkg internal main index core common shared util utils helper helpers " +
   "component components page pages view views feature features module modules service services controller " +
   "controllers model models route routes router api test tests spec specs doc docs config configs style styles " +
@@ -16,9 +17,11 @@ const R_SFX = /[._-](?:test|spec|service|controller|model|routes?|schema|types|s
 const C_SFX = /(?:Service|Controller|Model|Routes?|Schema|Types|Styles|Module|Helper|Util|View|Page|Test|Spec)$/;
 const CFG_RE = /(?:^\.gitignore$|^\.env|package(?:-lock)?\.json$|tsconfig\.json$|\.config\.|dockerfile|makefile)/i;
 const DOC_RE = /(?:^readme|^license|^changelog|^contributing|\.md$)/i;
+// Word boundaries prevent substrings like "spec" inside "inspectionProfiles" from matching as tests.
 const TEST_RE = /(?:^|[/_.-])(?:tests?|specs?)(?:[/_.-]|$)/i;
 const SECRET_RE = /(?:^|\/)(?:\.env(?:\.|$)|.*\.pem$|.*\.key$|credentials\.|secrets?\.|id_rsa)/i;
 
+// Respect TTY detection and NO_COLOR so piped output stays clean of ANSI escape codes.
 const tty = process.stdout.isTTY && !process.env.NO_COLOR;
 const paint = (code, s) => (tty ? `\x1b[${code}m${s}\x1b[0m` : s);
 const S_COLOR = { added: 32, modified: 33, deleted: 31, renamed: 35 };
@@ -86,9 +89,11 @@ function extractMeta(file) {
   const norm = file.path.replaceAll("\\", "/"), base = baseOf(norm);
   const raw = base.slice(0, base.length - path.posix.extname(base).length).replace(R_SFX, "").replace(C_SFX, "");
   const sw = cleanWords(raw), dirs = path.posix.dirname(norm).split("/").filter((d) => d && d !== ".");
+  // Isolate hidden config dirs (.idea, .vscode) and gradle/ so they never absorb unrelated source files.
   const hidden = dirs.find((d) => d.startsWith(".")), fDirs = dirs.map((d) => cleanWords(d).join("-")).filter(Boolean);
   let featureDir = hidden ? cleanWords(hidden).join("-") || hidden.slice(1)
     : dirs[0] === "gradle" ? "gradle" : fDirs.at(-1) || null;
+  // Collapse Android resource qualifiers (mipmap-hdpi, drawable-v24, values-night) into one group.
   if (featureDir) featureDir = featureDir.replace(/^(mipmap|drawable|values)-.+$/, "$1");
   const isMetaDir = Boolean(hidden) || dirs[0] === "gradle";
   const kind = !dirs.length && CFG_RE.test(base) ? "config" : !dirs.length && DOC_RE.test(base) ? "docs" : "code";
@@ -109,6 +114,7 @@ export function suggestMessage(g) {
 export function planGroups(files) {
   const metas = files.map(extractMeta), df = new Map(), anchors = new Map();
   for (const m of metas) for (const t of m.tokens) df.set(t, (df.get(t) || 0) + 1);
+  // Down-weight common tokens smoothly instead of dropping them (so a 100%-auth repo still groups on "auth").
   const weight = (t) => 1 / Math.sqrt(df.get(t) || 1);
   const get = (key, confidence, isolated = false) => anchors.get(key) ||
     anchors.set(key, { key, name: title(key), confidence, isolated, items: [], tokens: new Set(), stems: new Set() })
@@ -117,19 +123,24 @@ export function planGroups(files) {
     g.items.push(m.file); if (m.stem) g.stems.add(m.stem); for (const t of m.tokens) g.tokens.add(t);
   };
   const pending = [], still = [], leftovers = [], sc = new Map();
+  // Pass 1: anchor files living inside explicit feature/config/docs directories.
   for (const m of metas) {
     if (m.featureDir) add(get(m.featureDir, "HIGH", m.isMetaDir), m);
     else if (m.kind !== "code") add(get(m.kind, "LOW", true), m);
     else pending.push(m);
   }
+  // Never let isolated config/meta groups swallow unrelated code or tests.
   const canAbsorb = (g) => !g.isolated && g.key !== "config" && g.key !== "docs";
+  // Pass 2: attach cross-directory files (e.g. tests/login.test.js) matching an anchor stem.
   for (const m of pending) {
     const match = (m.stem && anchors.has(m.stem) && canAbsorb(anchors.get(m.stem))) ? anchors.get(m.stem)
       : [...anchors.values()].find((g) => canAbsorb(g) && m.stem && g.stems.has(m.stem));
     if (match) add(match, m); else still.push(m);
   }
+  // Pass 3: cluster remaining layer-based files that share a stem across >= 2 files (e.g. order*).
   for (const m of still) if (m.stem) sc.set(m.stem, (sc.get(m.stem) || 0) + 1);
   for (const m of still) if (m.stem && sc.get(m.stem) >= 2) add(get(m.stem, "HIGH"), m); else leftovers.push(m);
+  // Pass 4: attach loose files to their single strongest anchor (no transitive chaining).
   const fAnchors = [...anchors.values()].filter(canAbsorb);
   for (const m of leftovers) {
     let best = null, bestScore = 0;
@@ -151,6 +162,7 @@ export function adjustCount(groups, target) {
   let res = groups.map((g) => ({ ...g, files: [...g.files] }));
   if (target < res.length) {
     while (res.length > target) {
+      // Merge the pair with the highest shared-token overlap first; use smallest combined size only as tie-breaker.
       let bi = 0, bj = 1, bestOv = -1, bestSz = Infinity;
       const toks = res.map((g) => new Set(g.files.flatMap((f) => cleanWords(f.path))));
       for (let i = 0; i < res.length; i++) for (let j = i + 1; j < res.length; j++) {
@@ -195,6 +207,7 @@ export function executeCommits(groups, cwd, expectedFp) {
   }
   const done = [];
   for (let i = 0; i < groups.length; i++) {
+    // Only pass oldPath for unstaged renames; staged renames already track the old path in the index.
     const g = groups[i], ps = g.files.flatMap((f) => (f.oldPath && !f.staged ? [f.path, f.oldPath] : [f.path]));
     try { git(["add", "-A", "--", ...new Set(ps)], cwd); git(["commit", "-m", g.message], cwd); done.push(g); }
     catch (err) { return { done, failed: g, remaining: groups.slice(i + 1), error: err.message.trim() }; }
@@ -216,6 +229,7 @@ function showGroups(groups, compact = false) {
 
 async function interactive(cwd, dryRun) {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  // Use async iterator instead of rl.question() so buffered/piped stdin never drops queued lines.
   const it = rl[Symbol.asyncIterator]();
   const ask = async (q) => (process.stdout.write(q), ((await it.next()).value ?? "").trim());
   const pickIdx = async (q, len, hint) => {
@@ -307,6 +321,7 @@ async function interactive(cwd, dryRun) {
   } finally { rl.close(); }
 }
 
+// Resolve symlinks and file URLs so globally linked bins (`npm link`, `npm install -g`, Windows paths) run main().
 const real = (p) => { try { return fs.realpathSync(p); } catch { return null; } };
 if (process.argv[1] && real(process.argv[1]) === real(fileURLToPath(import.meta.url))) {
     const args = process.argv.slice(2);
