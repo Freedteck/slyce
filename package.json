@@ -1,0 +1,20 @@
+{
+  "name": "slyce",
+  "version": "0.1.0",
+  "description": "Offline, zero-dependency CLI that organizes uncommitted Git changes into reviewable commits without AI.",
+  "type": "module",
+  "bin": {
+    "slyce": "./slyce.mjs"
+  },
+  "files": [
+    "slyce.mjs",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node slyce.test.mjs"
+  },
+  "license": "MIT"
+}
