@@ -1,5 +1,5 @@
 {
-  "name": "slyce",
+  "name": "slyce-cli",
   "version": "0.1.0",
   "description": "Offline, zero-dependency CLI that organizes uncommitted Git changes into reviewable commits without AI.",
   "type": "module",
@@ -9,6 +9,22 @@
   "files": [
     "slyce.mjs",
     "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Freedteck/slyce.git"
+  },
+  "homepage": "https://github.com/Freedteck/slyce#readme",
+  "bugs": {
+    "url": "https://github.com/Freedteck/slyce/issues"
+  },
+  "keywords": [
+    "git",
+    "cli",
+    "commits",
+    "conventional-commits",
+    "zero-dependency",
+    "developer-tools"
   ],
   "engines": {
     "node": ">=18"
